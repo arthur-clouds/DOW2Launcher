@@ -1,4 +1,8 @@
 #define APP_NAME L"DOW2.exe"
+#define ESL_REPORTER_NAME L"ESLReporter.exe"
+#define ESL_REPORTER_PATH L"Elite\\ESLReporter\\ESLReporter.exe"
+#define ESL_LAUNCHER_NAME L"Elite.exe"
+#define NO_ESL_LAUNCHER_NAME L"Elite-No-ESL.exe"
 
 //local headers
 #include "framework.h"
@@ -28,6 +32,27 @@ struct LaunchConfig
     std::wstring BinFolder;
     std::set<std::wstring> IgnoredWarnings;
 };
+
+bool LaunchExecutable(const std::wstring& executablePath, const std::wstring& workingDirectory, const std::wstring& arguments = L"")
+{
+    std::wstring commandLine = L"\"" + executablePath + L"\"";
+    if (!arguments.empty())
+    {
+        commandLine += L" " + arguments;
+    }
+
+    STARTUPINFO si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+
+    if (!CreateProcess(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, workingDirectory.c_str(), &si, &pi))
+    {
+        return false;
+    }
+
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return true;
+}
 
 // function to validate the presence of necessary injector files
 bool InjectedFilesPresent(const std::wstring& folderPath, const std::vector<std::wstring>& injectedFiles)
@@ -1328,6 +1353,7 @@ int main(int argc, char* argv[])
     bool resetConfig = false;
     bool noLaunch = false;
     bool linuxUnsafeMode = false;
+    bool noESLReporter = false;
 
     // parse command-line arguments
     for (int i = 1; i < argc; ++i)
@@ -1348,6 +1374,10 @@ int main(int argc, char* argv[])
         else if (arg == "-linuxunsafe")
         {
             linuxUnsafeMode = true;
+        }
+        else if (arg == "-noesl")
+        {
+            noESLReporter = true;
         }
     }
 
@@ -1414,6 +1444,39 @@ int main(int argc, char* argv[])
 
         // define the root directory
         std::wstring rootDir = std::wstring(launcherPath).substr(0, std::wstring(launcherPath).find_last_of(L"\\/"));
+
+        if (_wcsicmp(launcherName.c_str(), NO_ESL_LAUNCHER_NAME) == 0)
+        {
+            std::wstring eliteLauncherPath = rootDir + L"\\" + ESL_LAUNCHER_NAME;
+
+            if (GetFileAttributes(eliteLauncherPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+            {
+                MessageBox(NULL, L"Failed to find Elite.exe. Reacquire it from the mod package, or try again.", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+                return 1;
+            }
+
+            std::wstring eliteLauncherArguments = L"-noesl";
+            if (devMode)
+            {
+                eliteLauncherArguments += L" -dev";
+            }
+            if (resetConfig)
+            {
+                eliteLauncherArguments += L" -reset";
+            }
+            if (noLaunch)
+            {
+                eliteLauncherArguments += L" -nolaunch";
+            }
+
+            if (!LaunchExecutable(eliteLauncherPath, rootDir, eliteLauncherArguments))
+            {
+                MessageBox(NULL, L"Failed to launch Elite.exe. Try again, or launch Elite.exe manually.", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+                return 1;
+            }
+
+            return 0;
+        }
 
         // read launch parameters from the .launchconfig file
         LaunchConfig config = ReadLaunchConfig();
@@ -1922,6 +1985,20 @@ int main(int argc, char* argv[])
         if (noLaunch)
         {
             return 1;
+        }
+
+        if (_wcsicmp(launcherName.c_str(), ESL_LAUNCHER_NAME) == 0 && !noESLReporter && !IsProcessRunning(ESL_REPORTER_NAME))
+        {
+            std::wstring eslReporterPath = rootDir + L"\\" + ESL_REPORTER_PATH;
+
+            if (GetFileAttributes(eslReporterPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+            {
+                MessageBox(NULL, L"Failed to find Elite\\ESLReporter\\ESLReporter.exe. The game will launch without ESL Reporter.", L"Warning", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+            }
+            else if (!LaunchExecutable(eslReporterPath, rootDir + L"\\Elite\\ESLReporter"))
+            {
+                MessageBox(NULL, L"Failed to launch ESL Reporter. The game will launch without ESL Reporter.", L"Warning", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+            }
         }
 
         std::wstring commandLine = std::wstring(APP_NAME) + L" -modname " + modName + L" " + config.LaunchParams;
