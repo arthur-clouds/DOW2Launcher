@@ -33,7 +33,12 @@ struct LaunchConfig
     std::set<std::wstring> IgnoredWarnings;
 };
 
-bool LaunchExecutable(const std::wstring& executablePath, const std::wstring& workingDirectory, const std::wstring& arguments = L"")
+bool LaunchExecutable(
+    const std::wstring& executablePath,
+    const std::wstring& workingDirectory,
+    const std::wstring& arguments = L"",
+    bool useShowWindow = false,
+    WORD showWindow = SW_SHOWNORMAL)
 {
     std::wstring commandLine = L"\"" + executablePath + L"\"";
     if (!arguments.empty())
@@ -42,6 +47,12 @@ bool LaunchExecutable(const std::wstring& executablePath, const std::wstring& wo
     }
 
     STARTUPINFO si = { sizeof(si) };
+    if (useShowWindow)
+    {
+        si.dwFlags |= STARTF_USESHOWWINDOW;
+        si.wShowWindow = showWindow;
+    }
+
     PROCESS_INFORMATION pi;
 
     if (!CreateProcess(NULL, &commandLine[0], NULL, NULL, FALSE, 0, NULL, workingDirectory.c_str(), &si, &pi))
@@ -1995,7 +2006,7 @@ int main(int argc, char* argv[])
             {
                 MessageBox(NULL, L"Failed to find Elite\\ESLReporter\\ESLReporter.exe. The game will launch without ESL Reporter.", L"Warning", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
             }
-            else if (!LaunchExecutable(eslReporterPath, rootDir + L"\\Elite\\ESLReporter"))
+            else if (!LaunchExecutable(eslReporterPath, rootDir + L"\\Elite\\ESLReporter", L"--start-minimized", true, SW_SHOWMINNOACTIVE))
             {
                 MessageBox(NULL, L"Failed to launch ESL Reporter. The game will launch without ESL Reporter.", L"Warning", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
             }
